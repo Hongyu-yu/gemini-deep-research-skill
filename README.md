@@ -1,14 +1,11 @@
 # gemini-deep-research
 
 A lightweight command-line toolkit and Claude Code **Skill** for running
-Google Gemini's **Deep Research agent** (released April 2026) and
-**Gemini Flash + Search Grounding** from Python.
+Google Gemini's **Deep Research** and **Deep Research Max** agents from Python.
 
-- `fast` mode — one-shot grounded answer via the latest Gemini Flash in seconds.
-- `deep` mode — long-horizon autonomous research via the official
-  `deep-research-preview-04-2026` / `deep-research-max-preview-04-2026` agent
-  (Interactions API), returns a structured markdown report with numbered
-  citations.
+- `fast` mode — standard Deep Research via `deep-research-preview-04-2026`.
+- `deep` mode — maximum-comprehensiveness Deep Research via
+  `deep-research-max-preview-04-2026`.
 
 Both modes emit markdown with a `## Sources` list suitable for downstream
 citation pipelines (e.g. DOI / arXiv → BibTeX).
@@ -17,18 +14,17 @@ citation pipelines (e.g. DOI / arXiv → BibTeX).
 
 ## Why
 
-The `google-genai` Python SDK (≤1.47.0) does **not** yet expose
-`client.interactions`, so most examples online still use the deprecated
-`deep-research-pro-preview-12-2025` agent. This repo hits the REST endpoint
-`POST /v1beta/interactions` directly so you get the current agent on any
-Python ≥3.9.
+Gemini Deep Research is only available through the Interactions API; it cannot
+be called through `generate_content`. This repo hits
+`POST /v1beta/interactions` directly so both modes use the current documented
+Deep Research agents.
 
 ## Install
 
 ```bash
 git clone https://github.com/Hongyu-yu/gemini-deep-research-skill.git
 cd gemini-deep-research-skill
-pip install google-genai requests
+pip install requests
 ```
 
 Export an API key (the scripts check `GEMINI_API_KEY` first, then fall back
@@ -44,7 +40,7 @@ Deep Research is billed on paid tiers only.
 
 ## Usage
 
-### Fast mode — Gemini Flash + Search Grounding
+### Fast mode — Deep Research
 
 ```bash
 python scripts/search_grounded.py "What is the 2024 Nobel Prize in Physics awarded for?" \
@@ -52,10 +48,10 @@ python scripts/search_grounded.py "What is the 2024 Nobel Prize in Physics award
 ```
 
 Options:
-- `--model gemini-flash-latest` (default) — any generate_content-capable model.
-- `--retries 3` — retries across preview fallbacks on 503 / UNAVAILABLE.
+- `--agent deep-research-preview-04-2026` (default).
+- `--interval 10` / `--timeout 1800` — polling controls for the background task.
 
-### Deep mode — Deep Research agent (04-2026)
+### Deep mode — Deep Research Max
 
 ```bash
 # Blocking: start and poll until completion
@@ -71,9 +67,28 @@ python scripts/deep_research.py poll <interaction_id> --out deep_report.md
 ```
 
 Flags:
-- `--max` — use `deep-research-max-preview-04-2026` for enterprise-grade comprehensiveness (~60 min, up to 160 sources).
+- Default agent: `deep-research-max-preview-04-2026` for maximum comprehensiveness (~60 min, up to 160 sources).
+- `--standard` — use `deep-research-preview-04-2026` instead.
+- `--max` — explicitly select `deep-research-max-preview-04-2026`; equivalent to the default.
 - `--collaborative-planning` — agent returns a research plan first for multi-turn approval.
-- Default agent: `deep-research-preview-04-2026` (~80 searches, under 20 min typical).
+
+## Prompting
+
+Use concise, direct prompts. Deep Research plans, searches, reads, and expands the topic on its own, so the initial prompt should name the topic and the desired output shape, not pre-load a long checklist.
+
+Good default:
+
+```text
+Research <topic>. Output a Chinese structured review covering key methods, representative papers, applications, limitations, and citation links.
+```
+
+Good deep/max default:
+
+```text
+Deeply research <topic>. Output a Chinese structured review covering key methods, representative papers, open-source implementations, applications, technical bottlenecks, future directions, and citation links.
+```
+
+Avoid long prompts that enumerate many speculative candidate models, force a rigid outline, or bundle every possible verification question into the first request. Use follow-up focused prompts after the first report when a section needs expansion.
 
 ### Extract URLs for downstream BibTeX
 
@@ -96,8 +111,8 @@ and it will invoke the scripts with the right arguments.
 
 | File | Purpose |
 |---|---|
-| `scripts/search_grounded.py` | Fast mode (synchronous Flash + google_search). |
-| `scripts/deep_research.py` | Deep mode (REST Interactions API, April 2026 agents). |
+| `scripts/search_grounded.py` | Fast mode (REST Interactions API, standard Deep Research agent). |
+| `scripts/deep_research.py` | Deep mode (REST Interactions API, Deep Research Max by default). |
 | `scripts/extract_urls.py` | Pulls unique URLs out of report markdown. |
 | `scripts/run_many.py` | Batch runs multiple queries concurrently. |
 | `scripts/resolve_redirects.py` | Resolves `vertexaisearch.cloud.google.com` redirect URLs to the real source domain. |

@@ -1,11 +1,12 @@
-"""Gemini Deep Research via the Interactions REST API (April 2026 agents).
+"""Gemini Deep Research via the Interactions REST API.
 
-Uses the newly released `deep-research-preview-04-2026` (default) or
-`deep-research-max-preview-04-2026` agent against the REST endpoint
-`POST /v1beta/interactions` and polls `GET /v1beta/interactions/{id}`.
+Uses the latest documented Deep Research Max agent by default:
+`deep-research-max-preview-04-2026`. The standard Deep Research agent
+(`deep-research-preview-04-2026`) is reserved for fast mode.
 
-The Python SDK (google-genai<=1.47.0) does not yet expose `client.interactions`,
-so we hit REST directly via `requests`.
+The official Deep Research agent is only available through the Interactions API,
+so this script calls `POST /v1beta/interactions` and polls
+`GET /v1beta/interactions/{id}` directly.
 """
 from __future__ import annotations
 
@@ -18,8 +19,9 @@ from typing import Optional, List, Tuple, Set
 
 import requests
 
-DEFAULT_AGENT = "deep-research-preview-04-2026"
+STANDARD_AGENT = "deep-research-preview-04-2026"
 MAX_AGENT = "deep-research-max-preview-04-2026"
+DEFAULT_AGENT = MAX_AGENT
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 
 
@@ -43,14 +45,19 @@ def _http(method: str, url: str, body: Optional[dict] = None, timeout: int = 120
 
 
 def create(prompt: str, agent: str, collaborative_planning: bool) -> str:
+    agent_config = {
+        "type": "deep-research",
+        "thinking_summaries": "none",
+        "visualization": "auto",
+        "collaborative_planning": collaborative_planning,
+    }
     body = {
         "input": prompt,
         "agent": agent,
+        "agent_config": agent_config,
         "background": True,
         "store": True,
     }
-    if collaborative_planning:
-        body["collaborative_planning"] = True
     resp = _http("POST", BASE_URL, body)
     iid = resp.get("id") or resp.get("name")
     if not iid:
@@ -144,9 +151,11 @@ def main() -> int:
         p.add_argument("prompt")
         p.add_argument("--out")
         p.add_argument("--agent", default=DEFAULT_AGENT,
-                       help=f"Agent id (default {DEFAULT_AGENT}, use --max for {MAX_AGENT})")
+                       help=f"Agent id (default {DEFAULT_AGENT})")
+        p.add_argument("--standard", action="store_true",
+                       help=f"Shortcut for --agent {STANDARD_AGENT}")
         p.add_argument("--max", action="store_true",
-                       help=f"Shortcut for --agent {MAX_AGENT}")
+                       help=f"Shortcut for --agent {MAX_AGENT} (default)")
         p.add_argument("--interval", type=int, default=20)
         p.add_argument("--timeout", type=int, default=3600)
         p.add_argument("--collaborative-planning", action="store_true")
@@ -160,7 +169,9 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.cmd in ("run", "start"):
-        agent = MAX_AGENT if getattr(args, "max", False) else args.agent
+        agent = STANDARD_AGENT if getattr(args, "standard", False) else args.agent
+        if getattr(args, "max", False):
+            agent = MAX_AGENT
         iid = create(args.prompt, agent, args.collaborative_planning)
         print(f"interaction_id={iid} agent={agent}", file=sys.stderr)
         if args.cmd == "start":
